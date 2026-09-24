@@ -26,6 +26,10 @@ Ce dépôt contient l'application **et** sa chaîne d'intégration / déploiemen
 6. [Déploiement et releases](#6-déploiement-et-releases)
 7. [Sauvegarde et retour arrière](#7-sauvegarde-et-retour-arrière)
 8. [Référence des commandes](#8-référence-des-commandes)
+9. [Supervision des logs (ELK)](#9-supervision-des-logs-elk)
+10. [Métriques DORA et KPI](#10-métriques-dora-et-kpi)
+
+Documentation technique complète : [`docs/documentation-technique.pdf`](docs/documentation-technique.pdf)
 
 ---
 
@@ -41,10 +45,16 @@ Ce dépôt contient l'application **et** sa chaîne d'intégration / déploiemen
 │   └── dependabot.yml      # mises à jour hebdomadaires des dépendances
 ├── back/                   # API Spring Boot (Gradle) + Dockerfile
 ├── front/                  # Angular (npm) + Dockerfile + nginx.conf + sonar-project.properties
+├── docs/                   # documentation technique (PDF / DOCX)
+├── elk/                    # pipeline Logstash, modèle d'index, dashboard Kibana
 ├── scripts/
 │   ├── backup.sh           # sauvegarde données + configuration
-│   └── rollback.sh         # retour à une version publiée
-└── docker-compose.yml      # orchestration locale des deux services
+│   ├── rollback.sh         # retour à une version publiée
+│   ├── generate-traffic.sh # trafic de test pour alimenter Kibana
+│   └── pipeline_metrics.py # calcul DORA + KPI (GitHub Actions, SonarQube, ELK)
+├── docker-compose.yml          # orchestration locale des deux services
+├── docker-compose-elk.yml      # stack ELK locale (hors CI)
+└── docker-compose.logging.yml  # surcharge : envoi des logs vers Logstash (GELF)
 ```
 
 | Composant | Technologie | Build | Tests |
@@ -206,3 +216,31 @@ unzip microcrm-front-1.0.0.zip -d front && npx http-server front -p 4200   # fro
 | `anchore/scan-action` | Scanner les CVE des images (Grype) | `ci.yml`, `nightly.yml` | CI, nightly |
 | `git tag vX.Y.Z && git push --tags` | Déclencher une release | — | Manuel |
 | `./scripts/backup.sh` / `rollback.sh` | Sauvegarde / retour arrière | `scripts/` | Manuel ou planifié (cron) |
+
+## 9. Supervision des logs (ELK)
+
+La stack ELK 8.19 (Elasticsearch, Logstash, Kibana) centralise les logs JSON du back (Logback + `logstash-logback-encoder`, profil `json-logs`) et du front (journal d'accès NGINX au format JSON). Elle tourne **en local uniquement** (≈ 3,5 Go de RAM, prévoir 4 Go dans Docker Desktop) et n'est pas intégrée au pipeline CI/CD.
+
+```bash
+docker compose -f docker-compose-elk.yml up -d                                   # 1. ELK (2-3 min au 1er lancement)
+docker compose -f docker-compose.yml -f docker-compose.logging.yml up -d --build # 2. application + envoi des logs
+./scripts/generate-traffic.sh 50                                                 # 3. trafic de démonstration
+```
+
+Kibana : http://localhost:5601 → **Dashboards → « MicroCRM - Supervision »** (importé automatiquement par le service `setup`) : erreurs, niveaux de log, top des URL en erreur, volume par service, temps de réponse moyen, journal des erreurs.
+
+| Fichier | Rôle |
+|---|---|
+| `elk/logstash/pipeline/microcrm.conf` | Entrée GELF → parsing JSON → normalisation (niveau, durée) → index `microcrm-logs-AAAA.MM.JJ` |
+| `elk/setup/index-template.json` | Types des champs (keyword, integer, float) |
+| `elk/kibana/microcrm-dashboard.ndjson` | Vue de données, visualisations et dashboard |
+
+Arrêt : `docker compose -f docker-compose-elk.yml down` (ajouter `-v` pour supprimer les données Elasticsearch).
+
+## 10. Métriques DORA et KPI
+
+```bash
+GITHUB_TOKEN=$(gh auth token) python3 scripts/pipeline_metrics.py --days 30   # -> docs/metrics-report.md
+```
+
+Le script (Python standard, sans dépendance) calcule à partir de l'historique GitHub Actions : fréquence de déploiement, lead time, taux d'échec des changements, MTTR, durées des jobs et des tests, taux de succès. Il ajoute les mesures SonarQube Cloud (Quality Gate, couverture, vulnérabilités…) et, si ELK tourne, le taux d'erreurs applicatives. La méthode de calcul est détaillée dans la documentation technique (§6).

@@ -19,9 +19,20 @@ class CorsConfigurationTest {
     @Autowired
     private MockMvc mockMvc;
 
+    // Requête "preflight" du navigateur : la méthode demandée doit exister sur l'URL visée
+    // (POST sur la collection /persons, PUT sur une ressource /persons/{id}), comme le fait le front.
     @Test
-    void allowsTheConfiguredFrontOrigin() throws Exception {
+    void allowsTheConfiguredFrontOriginToCreate() throws Exception {
         mockMvc.perform(options("/persons")
+                        .header(HttpHeaders.ORIGIN, "http://localhost:4200")
+                        .header(HttpHeaders.ACCESS_CONTROL_REQUEST_METHOD, "POST"))
+                .andExpect(status().isOk())
+                .andExpect(header().string(HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN, "http://localhost:4200"));
+    }
+
+    @Test
+    void allowsTheConfiguredFrontOriginToUpdate() throws Exception {
+        mockMvc.perform(options("/persons/1")
                         .header(HttpHeaders.ORIGIN, "http://localhost:4200")
                         .header(HttpHeaders.ACCESS_CONTROL_REQUEST_METHOD, "PUT"))
                 .andExpect(status().isOk())
@@ -30,7 +41,7 @@ class CorsConfigurationTest {
 
     @Test
     void rejectsAnUnknownOrigin() throws Exception {
-        mockMvc.perform(options("/persons")
+        mockMvc.perform(options("/persons/1")
                         .header(HttpHeaders.ORIGIN, "https://site-malveillant.example")
                         .header(HttpHeaders.ACCESS_CONTROL_REQUEST_METHOD, "DELETE"))
                 .andExpect(status().isForbidden());

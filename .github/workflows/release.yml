@@ -1,0 +1,134 @@
+# Release automatisée, déclenchée par un tag SemVer poussé par un humain :
+#   git tag v1.0.0 && git push origin v1.0.0
+# Un tag avec suffixe (v1.0.0-rc.1) produit une pré-release de test.
+name: Release
+
+on:
+  push:
+    tags:
+      - "v[0-9]+.[0-9]+.[0-9]+"
+      - "v[0-9]+.[0-9]+.[0-9]+-*"
+
+permissions:
+  contents: read
+
+env:
+  JAVA_VERSION: "21"
+  NODE_VERSION: "22"
+
+jobs:
+  build:
+    name: Build des artefacts versionnés
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Extraire et valider la version du tag (v1.2.3 -> 1.2.3)
+        id: v
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          # Refuse tout tag qui n'est pas du SemVer strict (protection contre l'injection)
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]] || { echo "Tag invalide : $GITHUB_REF_NAME"; exit 1; }
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: ${{ env.JAVA_VERSION }}
+          cache: gradle
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: front/package-lock.json
+
+      - name: Back-end - tests + JAR versionné
+        working-directory: back
+        env:
+          VERSION: ${{ steps.v.outputs.version }}
+        run: |
+          chmod +x gradlew
+          ./gradlew build --no-daemon -PappVersion="$VERSION"
+
+      - name: Front-end - tests + build de production
+        working-directory: front
+        run: |
+          npm ci --no-fund
+          npm run test:ci
+          npm run build:prod
+
+      - name: Préparer les artefacts + sommes de contrôle
+        env:
+          V: ${{ steps.v.outputs.version }}
+        run: |
+          mkdir -p dist
+          cp back/build/libs/microcrm-${V}.jar dist/
+          (cd front/dist/microcrm/browser && zip -qr ../../../../dist/microcrm-front-${V}.zip .)
+          (cd dist && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt)
+
+      - name: Vérifier que le JAR démarre
+        run: |
+          java -jar dist/microcrm-*.jar > app.log 2>&1 &
+          for i in $(seq 1 30); do
+            curl -fsS http://localhost:8080/persons > /dev/null && echo "API OK" && exit 0
+            sleep 2
+          done
+          cat app.log; exit 1
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release-dist
+          path: dist/
+
+  publish:
+    name: Release GitHub + images Docker versionnées
+    runs-on: ubuntu-latest
+    needs: build
+    timeout-minutes: 30
+    permissions:
+      contents: write  # créer la release
+      packages: write  # publier sur GHCR
+    env:
+      VERSION: ${{ needs.build.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - uses: actions/download-artifact@v7
+        with:
+          name: release-dist
+          path: dist
+
+      - name: Créer la release GitHub
+        uses: softprops/action-gh-release@v3
+        with:
+          name: MicroCRM ${{ github.ref_name }}
+          generate_release_notes: true   # changelog généré depuis les PR/commits
+          prerelease: ${{ contains(github.ref_name, '-') }}
+          files: dist/*
+
+      - name: Nom du propriétaire en minuscules
+        run: echo "OWNER=${GITHUB_REPOSITORY_OWNER,,}" >> "$GITHUB_ENV"
+
+      - uses: docker/setup-buildx-action@v4
+
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build & push des images taguées avec la version
+        env:
+          GHCR_OWNER: ${{ env.OWNER }}
+          IMAGE_TAG: ${{ env.VERSION }}
+          APP_VERSION: ${{ env.VERSION }}
+        run: |
+          docker compose build
+          docker compose push
+          echo "Images publiées : microcrm-back:${VERSION}, microcrm-front:${VERSION}" >> "$GITHUB_STEP_SUMMARY"

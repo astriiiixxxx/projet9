@@ -1,0 +1,60 @@
+plugins {
+	id 'java'
+	id 'jacoco'
+	id 'org.springframework.boot' version '3.2.5'
+	id 'io.spring.dependency-management' version '1.1.4'
+	id 'com.adarshr.test-logger' version '4.0.0'
+}
+
+group = 'com.openclassroom.devops.orion'
+// La version peut être injectée par la CI : ./gradlew build -PappVersion=1.2.3
+version = findProperty('appVersion') ?: '0.0.1-SNAPSHOT'
+
+// Bytecode Java 17 garanti (API + format), même compilé avec un JDK 21 (CI et image Docker)
+tasks.withType(JavaCompile).configureEach {
+	options.release = 17
+}
+
+repositories {
+	mavenCentral()
+}
+
+dependencies {
+	implementation 'org.springframework.boot:spring-boot-starter-data-jpa'
+	implementation 'org.springframework.boot:spring-boot-starter-data-rest'
+	implementation 'ro.polak:spring-boot-data-fixtures:0.2.0'
+	// Logs JSON pour ELK (7.4 = dernière version compatible Logback 1.4 / Jackson 2 de Spring Boot 3.2)
+	implementation 'net.logstash.logback:logstash-logback-encoder:7.4'
+	testImplementation 'org.springframework.boot:spring-boot-starter-test'
+	runtimeOnly 'org.hsqldb:hsqldb'
+	testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+// Un seul JAR exécutable (bootJar) : on désactive le JAR "plain" pour éviter toute ambiguïté
+jar {
+	enabled = false
+}
+
+test {
+	useJUnitPlatform()
+	finalizedBy jacocoTestReport
+}
+
+// Rapport de couverture XML consommé par SonarQube Cloud
+jacocoTestReport {
+	dependsOn test
+	reports {
+		xml.required = true
+		html.required = true
+	}
+}
+
+// Bibliothèques (JAR) fournies à l'analyse SonarQube Cloud pour une analyse Java complète
+// (résolution des types Spring/JPA) : ./gradlew sonarLibs
+tasks.register('sonarLibs') {
+	description = 'Copie les dépendances dans build/sonar-libs pour SonarQube Cloud'
+	doLast {
+		copy { from configurations.runtimeClasspath; into layout.buildDirectory.dir('sonar-libs/main') }
+		copy { from configurations.testRuntimeClasspath; into layout.buildDirectory.dir('sonar-libs/test') }
+	}
+}

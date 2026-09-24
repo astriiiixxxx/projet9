@@ -26,9 +26,13 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - name: Extraire la version du tag (v1.2.3 -> 1.2.3)
+      - name: Extraire et valider la version du tag (v1.2.3 -> 1.2.3)
         id: v
-        run: echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          # Refuse tout tag qui n'est pas du SemVer strict (protection contre l'injection)
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]] || { echo "Tag invalide : $GITHUB_REF_NAME"; exit 1; }
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
 
       - uses: actions/setup-java@v5
         with:
@@ -42,13 +46,15 @@ jobs:
           cache: npm
           cache-dependency-path: front/package-lock.json
 
-      - name: Back-end : tests + JAR versionné
+      - name: Back-end - tests + JAR versionné
         working-directory: back
+        env:
+          VERSION: ${{ steps.v.outputs.version }}
         run: |
           chmod +x gradlew
-          ./gradlew build --no-daemon -PappVersion=${{ steps.v.outputs.version }}
+          ./gradlew build --no-daemon -PappVersion="$VERSION"
 
-      - name: Front-end : tests + build de production
+      - name: Front-end - tests + build de production
         working-directory: front
         run: |
           npm ci --no-fund
@@ -56,8 +62,9 @@ jobs:
           npm run build:prod
 
       - name: Préparer les artefacts + sommes de contrôle
+        env:
+          V: ${{ steps.v.outputs.version }}
         run: |
-          V=${{ steps.v.outputs.version }}
           mkdir -p dist
           cp back/build/libs/microcrm-${V}.jar dist/
           (cd front/dist/microcrm/browser && zip -qr ../../../../dist/microcrm-front-${V}.zip .)
@@ -116,7 +123,7 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Build & push des images taguées ${{ env.VERSION }}
+      - name: Build & push des images taguées avec la version
         env:
           GHCR_OWNER: ${{ env.OWNER }}
           IMAGE_TAG: ${{ env.VERSION }}

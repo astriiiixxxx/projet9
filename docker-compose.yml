@@ -25,7 +25,7 @@ services:
       SPRING_PROFILES_ACTIVE: json-logs
       SPRING_MAIN_BANNER_MODE: "off"
     healthcheck:
-      test: ["CMD-SHELL", "wget -qO- http://localhost:8080/ > /dev/null || exit 1"]
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/ > /dev/null || exit 1"]
       interval: 10s
       timeout: 3s
       retries: 10
@@ -44,11 +44,12 @@ services:
     container_name: microcrm-front
     ports:
       - "4200:8080"
+    # Note : sondes sur 127.0.0.1 et non "localhost" (résolu en IPv6 ::1 dans Alpine, où NGINX n'écoute pas)
     depends_on:
       back:
         condition: service_healthy
     healthcheck:
-      test: ["CMD-SHELL", "wget -qO- http://localhost:8080/ > /dev/null || exit 1"]
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/ > /dev/null || exit 1"]
       interval: 10s
       timeout: 3s
       retries: 5

@@ -82,13 +82,17 @@ describe('PersonDetailsComponent (logique)', () => {
     const { component, personService, orgService } = setup('5');
     component.person.id = 5;
     component.selectedOrganization = { id: 7, name: 'Orion' } as any;
-    orgService.addPerson.and.resolveTo();
-    personService.fetchById.and.resolveTo({ id: 5, firstName: 'Ada', organizations: [{ id: 7 }] });
+    const calls: string[] = [];
+    orgService.addPerson.and.callFake(async () => { calls.push('addPerson'); });
+    personService.fetchById.and.callFake(async () => {
+      calls.push('fetchById');
+      return { id: 5, firstName: 'Ada', organizations: [{ id: 7 }] };
+    });
 
     await component.addSelectedOrganization();
 
     expect(orgService.addPerson).toHaveBeenCalledWith(7, 5);
-    expect(personService.fetchById).toHaveBeenCalledAfter(orgService.addPerson);
+    expect(calls).toEqual(['addPerson', 'fetchById']);
     expect(component.person.organizations.length).toBe(1);
   });
 
@@ -102,13 +106,17 @@ describe('PersonDetailsComponent (logique)', () => {
   it("retire l'organisation PUIS recharge la personne", async () => {
     const { component, personService, orgService } = setup('5');
     component.person.id = 5;
-    orgService.removePerson.and.resolveTo();
-    personService.fetchById.and.resolveTo({ id: 5, firstName: 'Ada', organizations: [] });
+    const calls: string[] = [];
+    orgService.removePerson.and.callFake(async () => { calls.push('removePerson'); });
+    personService.fetchById.and.callFake(async () => {
+      calls.push('fetchById');
+      return { id: 5, firstName: 'Ada', organizations: [] };
+    });
 
     await component.removeOrganization({ id: 7, name: 'Orion' } as any);
 
     expect(orgService.removePerson).toHaveBeenCalledWith(7, 5);
-    expect(personService.fetchById).toHaveBeenCalledAfter(orgService.removePerson);
+    expect(calls).toEqual(['removePerson', 'fetchById']);
   });
 
   it('ne retire rien pour une personne pas encore enregistrée', async () => {

@@ -2,7 +2,7 @@
 
 # ---------- Étape 1 : build Angular ----------
 # Image officielle Node.js LTS en variante Alpine (minimale)
-FROM node:22-alpine AS build
+FROM node:25-alpine AS build
 WORKDIR /src
 
 # Dépendances d'abord (cache Docker) ; npm ci = installation reproductible depuis package-lock.json

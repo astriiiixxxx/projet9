@@ -22,10 +22,7 @@ import urllib.request
 from datetime import datetime, timedelta, timezone
 
 REPO = os.environ.get("GITHUB_REPOSITORY", "astriiiixxxx/projet9")
-SONAR_PROJECTS = {
-    "back": os.environ.get("SONAR_PROJECT_KEY_BACK", "astriiiixxxx_projet9-back"),
-    "front": os.environ.get("SONAR_PROJECT_KEY_FRONT", "astriiiixxxx_projet9-front"),
-}
+SONAR_PROJECT = os.environ.get("SONAR_PROJECT_KEY", "astriiiixxxx_projet9")
 ES_URL = os.environ.get("ES_URL", "http://localhost:9200")
 
 # Noms des jobs / étapes tels que définis dans .github/workflows/ci.yml
@@ -243,7 +240,7 @@ def build_report(days, dora, kpis, rate, sonar, elk):
 
     out += ["## Qualité et sécurité (SonarQube Cloud)\n"]
     if sonar:
-        out += ["| Mesure | Back-end | Front-end |", "|---|---|---|"]
+        out += [f"Projet `{SONAR_PROJECT}` (back + front analysés ensemble)\n", "| Mesure | Valeur |", "|---|---|"]
         rows = [("alert_status", "Quality Gate"), ("bugs", "Bugs"), ("vulnerabilities", "Vulnérabilités"),
                 ("security_hotspots", "Security Hotspots"), ("code_smells", "Code smells"),
                 ("coverage", "Couverture (%)"), ("duplicated_lines_density", "Duplication (%)"),
@@ -251,11 +248,9 @@ def build_report(days, dora, kpis, rate, sonar, elk):
                 ("security_rating", "Note sécurité"), ("reliability_rating", "Note fiabilité"),
                 ("sqale_rating", "Note maintenabilité")]
         for key, label in rows:
-            vals = []
-            for side in ("back", "front"):
-                v = (sonar.get(side) or {}).get(key, "n/d")
-                vals.append(RATING.get(v, v) if key.endswith("_rating") else v)
-            out.append(f"| {label} | {vals[0]} | {vals[1]} |")
+            v = sonar.get(key, "n/d")
+            v = RATING.get(v, v) if key.endswith("_rating") else v
+            out.append(f"| {label} | {v} |")
         out.append("")
     else:
         out.append("_SonarQube Cloud injoignable ou projets non publics._\n")
@@ -291,12 +286,11 @@ def main():
     finished = [r for r in runs if r["status"] == "completed"][: args.max_job_details]
     runs_with_jobs = [(r, fetch_jobs(token, r["id"])) for r in finished]
 
-    sonar = {}
-    for side, key in SONAR_PROJECTS.items():
-        try:
-            sonar[side] = sonar_measures(key)
-        except (urllib.error.URLError, KeyError) as err:
-            print(f"SonarQube {side} : {err}", file=sys.stderr)
+    try:
+        sonar = sonar_measures(SONAR_PROJECT)
+    except (urllib.error.URLError, KeyError) as err:
+        print(f"SonarQube : {err}", file=sys.stderr)
+        sonar = {}
     try:
         elk = elk_error_rate(args.days)
     except (urllib.error.URLError, OSError, KeyError):

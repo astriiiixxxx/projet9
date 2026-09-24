@@ -4,7 +4,6 @@ plugins {
 	id 'org.springframework.boot' version '3.2.5'
 	id 'io.spring.dependency-management' version '1.1.4'
 	id 'com.adarshr.test-logger' version '4.0.0'
-	id 'org.sonarqube' version '7.5.0.8588'
 }
 
 group = 'com.openclassroom.devops.orion'
@@ -50,13 +49,12 @@ jacocoTestReport {
 	}
 }
 
-// Analyse SonarQube Cloud (projet "back" du monorepo). Le token est lu dans la variable SONAR_TOKEN.
-sonar {
-	properties {
-		property 'sonar.host.url', 'https://sonarcloud.io'
-		property 'sonar.organization', System.getenv('SONAR_ORGANIZATION') ?: 'astriiiixxxx'
-		property 'sonar.projectKey', System.getenv('SONAR_PROJECT_KEY_BACK') ?: 'astriiiixxxx_projet9-back'
-		property 'sonar.projectName', 'MicroCRM - back'
-		property 'sonar.coverage.jacoco.xmlReportPaths', "${layout.buildDirectory.get()}/reports/jacoco/test/jacocoTestReport.xml"
+// Bibliothèques (JAR) fournies à l'analyse SonarQube Cloud pour une analyse Java complète
+// (résolution des types Spring/JPA) : ./gradlew sonarLibs
+tasks.register('sonarLibs') {
+	description = 'Copie les dépendances dans build/sonar-libs pour SonarQube Cloud'
+	doLast {
+		copy { from configurations.runtimeClasspath; into layout.buildDirectory.dir('sonar-libs/main') }
+		copy { from configurations.testRuntimeClasspath; into layout.buildDirectory.dir('sonar-libs/test') }
 	}
 }

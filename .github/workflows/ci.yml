@@ -1,0 +1,247 @@
+# Pipeline CI/CD principal de MicroCRM
+#   build + tests back & front  ->  analyse SonarQube Cloud  ->  images Docker
+#   (+ test de démarrage docker compose)  ->  publication GHCR (uniquement sur main)
+name: CI/CD
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+  # Permet au workflow nightly de réutiliser exactement la même chaîne
+  workflow_call:
+
+# Moindre privilège par défaut : chaque job n'élève que ce dont il a besoin
+permissions:
+  contents: read
+
+# Un nouveau push sur la même branche annule l'exécution précédente
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  JAVA_VERSION: "21"
+  NODE_VERSION: "22"
+  REGISTRY: ghcr.io
+
+jobs:
+  # ---------------------------------------------------------------- BACK-END
+  backend:
+    name: Back-end · build & tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: back
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Installer Java ${{ env.JAVA_VERSION }} (Temurin) + cache Gradle
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: ${{ env.JAVA_VERSION }}
+          cache: gradle
+
+      - name: Build + tests unitaires/intégration + couverture JaCoCo
+        run: |
+          chmod +x gradlew
+          ./gradlew build --no-daemon
+
+      - name: Publier le résumé des tests
+        if: always()
+        run: |
+          python3 - <<'EOF' >> "$GITHUB_STEP_SUMMARY"
+          import glob, xml.etree.ElementTree as ET
+          t = f = e = s = 0
+          for p in glob.glob("build/test-results/test/*.xml"):
+              r = ET.parse(p).getroot()
+              t += int(r.get("tests", 0)); f += int(r.get("failures", 0))
+              e += int(r.get("errors", 0)); s += int(r.get("skipped", 0))
+          print("### Tests back-end (JUnit)")
+          print(f"| Total | Succès | Échecs | Erreurs | Ignorés |\n|---|---|---|---|---|\n| {t} | {t-f-e-s} | {f} | {e} | {s} |")
+          EOF
+
+      - name: Archiver rapports de tests et couverture
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: backend-reports
+          path: |
+            back/build/reports/tests/test
+            back/build/reports/jacoco/test
+          retention-days: 14
+
+      - name: Archiver le JAR
+        uses: actions/upload-artifact@v7
+        with:
+          name: backend-jar
+          path: back/build/libs/*.jar
+          retention-days: 14
+
+  # --------------------------------------------------------------- FRONT-END
+  frontend:
+    name: Front-end · build & tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: front
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Installer Node.js ${{ env.NODE_VERSION }} + cache npm
+        uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: front/package-lock.json
+
+      - name: Installer les dépendances (reproductible)
+        run: npm ci --no-fund
+
+      - name: Tests unitaires Karma/Jasmine (Chrome headless) + couverture
+        run: npm run test:ci
+
+      - name: Build de production
+        run: npm run build:prod
+
+      - name: Audit des dépendances npm (informatif)
+        continue-on-error: true
+        run: npm audit --omit=dev --audit-level=high
+
+      - name: Archiver la couverture
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: frontend-coverage
+          path: front/coverage
+          retention-days: 14
+
+      - name: Archiver le build Angular
+        uses: actions/upload-artifact@v7
+        with:
+          name: frontend-dist
+          path: front/dist/microcrm/browser
+          retention-days: 14
+
+  # ----------------------------------------------------- QUALITÉ / SÉCURITÉ
+  sonar:
+    name: SonarQube Cloud · qualité & sécurité
+    runs-on: ubuntu-latest
+    needs: [backend, frontend]
+    timeout-minutes: 15
+    # Les PR venant de forks n'ont pas accès aux secrets : on saute l'analyse
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    env:
+      SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # historique complet : nécessaire à Sonar (blame, nouveau code)
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: ${{ env.JAVA_VERSION }}
+          cache: gradle
+
+      - name: Compiler le back + couverture JaCoCo + bibliothèques pour l'analyse Java
+        working-directory: back
+        run: |
+          chmod +x gradlew
+          ./gradlew build sonarLibs --no-daemon
+
+      - name: Récupérer la couverture front
+        uses: actions/download-artifact@v7
+        with:
+          name: frontend-coverage
+          path: front/coverage
+
+      # Un seul projet SonarQube Cloud pour le monorepo : back (Java) + front (TypeScript)
+      # analysés ensemble, configuration dans sonar-project.properties à la racine
+      - name: Analyse SonarQube Cloud (back + front)
+        uses: SonarSource/sonarqube-scan-action@v8
+        with:
+          args: -Dsonar.qualitygate.wait=true
+
+  # ------------------------------------------------ CONTENEURS & DÉPLOIEMENT
+  docker:
+    name: Docker · build, smoke test & publication
+    runs-on: ubuntu-latest
+    needs: [backend, frontend]
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write # publication sur GitHub Container Registry
+    env:
+      # Publication seulement après merge sur main (jamais depuis une PR ni le nightly)
+      PUBLISH: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Nom du propriétaire en minuscules (exigé par GHCR)
+        run: echo "OWNER=${GITHUB_REPOSITORY_OWNER,,}" >> "$GITHUB_ENV"
+
+      - uses: docker/setup-buildx-action@v4
+
+      - name: Build des images (docker compose)
+        env:
+          GHCR_OWNER: ${{ env.OWNER }}
+          IMAGE_TAG: ${{ github.sha }}
+        run: docker compose build
+
+      - name: Smoke test — l'application démarre-t-elle ?
+        env:
+          GHCR_OWNER: ${{ env.OWNER }}
+          IMAGE_TAG: ${{ github.sha }}
+        run: |
+          docker compose up -d --wait --wait-timeout 180
+          curl -fsS http://localhost:8080/persons | head -c 300; echo
+          curl -fsS http://localhost:4200/ | grep -q "<app-root" && echo "Front OK"
+          docker compose ps
+
+      - name: Logs en cas d'échec
+        if: failure()
+        run: docker compose logs --no-color
+
+      - name: Arrêt des conteneurs
+        if: always()
+        run: docker compose down -v
+
+      - name: Scan de vulnérabilités de l'image back (Grype)
+        uses: anchore/scan-action@v7
+        with:
+          image: ${{ env.REGISTRY }}/${{ env.OWNER }}/microcrm-back:${{ github.sha }}
+          fail-build: false
+          severity-cutoff: critical
+          output-format: table
+
+      - name: Scan de vulnérabilités de l'image front (Grype)
+        uses: anchore/scan-action@v7
+        with:
+          image: ${{ env.REGISTRY }}/${{ env.OWNER }}/microcrm-front:${{ github.sha }}
+          fail-build: false
+          severity-cutoff: critical
+          output-format: table
+
+      - name: Connexion à GHCR (GITHUB_TOKEN éphémère, aucun secret stocké)
+        if: env.PUBLISH == 'true'
+        uses: docker/login-action@v4
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Publication des images (sha + latest)
+        if: env.PUBLISH == 'true'
+        run: |
+          for svc in back front; do
+            img="${REGISTRY}/${OWNER}/microcrm-${svc}"
+            docker tag "${img}:${GITHUB_SHA}" "${img}:latest"
+            docker push "${img}:${GITHUB_SHA}"
+            docker push "${img}:latest"
+            echo "- \`${img}:${GITHUB_SHA}\` et \`:latest\`" >> "$GITHUB_STEP_SUMMARY"
+          done

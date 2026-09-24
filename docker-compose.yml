@@ -1,0 +1,61 @@
+# Orchestration locale de MicroCRM : docker compose up --build
+# - back  : API Spring Boot  -> http://localhost:8080
+# - front : Angular via NGINX -> http://localhost:4200
+#
+# Par défaut les images sont construites depuis les sources.
+# Pour utiliser les images publiées par la CI sur GHCR :
+#   IMAGE_TAG=latest docker compose pull && docker compose up -d --no-build
+
+name: microcrm
+
+services:
+  back:
+    build:
+      context: ./back
+      args:
+        APP_VERSION: ${APP_VERSION:-0.0.1-SNAPSHOT}
+    image: ghcr.io/${GHCR_OWNER:-astriiiixxxx}/microcrm-back:${IMAGE_TAG:-local}
+    container_name: microcrm-back
+    ports:
+      # Le navigateur appelle l'API sur http://localhost:8080 (cf. front/src/app/config.ts)
+      - "8080:8080"
+    environment:
+      JAVA_OPTS: "-XX:MaxRAMPercentage=75.0"
+      # Logs au format JSON (une ligne par événement) pour la centralisation ELK
+      SPRING_PROFILES_ACTIVE: json-logs
+      SPRING_MAIN_BANNER_MODE: "off"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/ > /dev/null || exit 1"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+      start_period: 40s
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped
+
+  front:
+    build:
+      context: ./front
+    image: ghcr.io/${GHCR_OWNER:-astriiiixxxx}/microcrm-front:${IMAGE_TAG:-local}
+    container_name: microcrm-front
+    ports:
+      - "4200:8080"
+    # Note : sondes sur 127.0.0.1 et non "localhost" (résolu en IPv6 ::1 dans Alpine, où NGINX n'écoute pas)
+    depends_on:
+      back:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/ > /dev/null || exit 1"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped

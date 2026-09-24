@@ -1,0 +1,20 @@
+# Surcharge optionnelle : envoie les logs des conteneurs MicroCRM vers Logstash (entrée GELF).
+# À combiner avec le compose principal quand la stack ELK tourne :
+#   docker compose -f docker-compose.yml -f docker-compose.logging.yml up -d
+#
+# L'envoi se fait en UDP : si ELK est arrêté, les logs sont perdus mais l'application fonctionne
+# normalement (aucun couplage). "docker compose logs" reste utilisable (cache local de Docker).
+
+services:
+  back:
+    logging:
+      driver: gelf
+      options:
+        gelf-address: "udp://localhost:12201"
+        tag: microcrm-back
+  front:
+    logging:
+      driver: gelf
+      options:
+        gelf-address: "udp://localhost:12201"
+        tag: microcrm-front

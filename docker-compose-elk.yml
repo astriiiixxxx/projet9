@@ -1,0 +1,93 @@
+# Stack ELK locale (Elasticsearch + Logstash + Kibana) pour centraliser les logs de MicroCRM.
+# Réservée au poste de développement : volontairement HORS du pipeline CI/CD (trop lourde).
+#
+#   1) docker compose -f docker-compose-elk.yml up -d                  # ~2-3 min au 1er démarrage
+#   2) docker compose -f docker-compose.yml -f docker-compose.logging.yml up -d --build
+#   3) Kibana : http://localhost:5601  ->  Dashboards  ->  "MicroCRM - Supervision"
+#
+# Mémoire : ~3,5 Go au total (ES 2 Go, Logstash 1 Go, Kibana 1 Go). Docker Desktop doit disposer d'au moins 4 Go.
+# Sécurité : l'authentification Elastic est désactivée car tout reste en local (ES et Kibana liés à 127.0.0.1).
+#            Ne JAMAIS reproduire cette configuration sur un serveur exposé.
+
+name: microcrm-elk
+
+services:
+  elasticsearch:
+    image: docker.elastic.co/elasticsearch/elasticsearch:8.19.19
+    container_name: microcrm-es
+    environment:
+      discovery.type: single-node
+      xpack.security.enabled: "false"
+      xpack.ml.enabled: "false"
+      ES_JAVA_OPTS: "-Xms1g -Xmx1g"
+    ports:
+      - "127.0.0.1:9200:9200"
+    volumes:
+      - es-data:/usr/share/elasticsearch/data
+    mem_limit: 2g
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fs http://localhost:9200/_cluster/health?wait_for_status=yellow&timeout=5s || exit 1"]
+      interval: 10s
+      timeout: 10s
+      retries: 30
+    networks: [elk]
+
+  # Conteneur éphémère : crée le modèle d'index puis importe le tableau de bord Kibana
+  setup:
+    image: docker.elastic.co/elasticsearch/elasticsearch:8.19.19
+    container_name: microcrm-elk-setup
+    entrypoint: ["bash", "/setup/setup.sh"]
+    volumes:
+      - ./elk/setup:/setup:ro
+      - ./elk/kibana:/kibana:ro
+    depends_on:
+      elasticsearch:
+        condition: service_healthy
+    restart: "no"
+    networks: [elk]
+
+  logstash:
+    image: docker.elastic.co/logstash/logstash:8.19.19
+    container_name: microcrm-logstash
+    environment:
+      LS_JAVA_OPTS: "-Xms256m -Xmx256m"
+      xpack.monitoring.enabled: "false"
+      # Champs "à plat" (service, level, http_status...) plutôt que le schéma ECS imbriqué
+      pipeline.ecs_compatibility: disabled
+    volumes:
+      - ./elk/logstash/pipeline:/usr/share/logstash/pipeline:ro
+    ports:
+      # Entrée GELF : le démon Docker y envoie les logs des conteneurs de l'application (driver "gelf").
+      # Non limité à 127.0.0.1 : sur Docker Desktop, le démon tourne dans une VM et doit pouvoir joindre ce port.
+      - "12201:12201/udp"
+    mem_limit: 1g
+    depends_on:
+      elasticsearch:
+        condition: service_healthy
+    networks: [elk]
+
+  kibana:
+    image: docker.elastic.co/kibana/kibana:8.19.19
+    container_name: microcrm-kibana
+    environment:
+      ELASTICSEARCH_HOSTS: '["http://elasticsearch:9200"]'
+      I18N_LOCALE: fr-FR
+    ports:
+      - "127.0.0.1:5601:5601"
+    mem_limit: 1g
+    depends_on:
+      elasticsearch:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fs http://localhost:5601/api/status | grep -q '\"level\":\"available\"' || exit 1"]
+      interval: 10s
+      timeout: 10s
+      retries: 30
+    networks: [elk]
+
+volumes:
+  es-data:
+
+networks:
+  elk:
+    driver: bridge

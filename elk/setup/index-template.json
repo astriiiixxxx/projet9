@@ -1,0 +1,76 @@
+{
+  "index_patterns": [
+    "microcrm-logs-*"
+  ],
+  "priority": 200,
+  "template": {
+    "settings": {
+      "number_of_shards": 1,
+      "number_of_replicas": 0
+    },
+    "mappings": {
+      "dynamic": true,
+      "properties": {
+        "@timestamp": {
+          "type": "date"
+        },
+        "service": {
+          "type": "keyword"
+        },
+        "level": {
+          "type": "keyword"
+        },
+        "message": {
+          "type": "text",
+          "fields": {
+            "keyword": {
+              "type": "keyword",
+              "ignore_above": 256
+            }
+          }
+        },
+        "logger_name": {
+          "type": "keyword"
+        },
+        "thread_name": {
+          "type": "keyword"
+        },
+        "stack_trace": {
+          "type": "text"
+        },
+        "http_method": {
+          "type": "keyword"
+        },
+        "http_path": {
+          "type": "keyword"
+        },
+        "http_status": {
+          "type": "integer"
+        },
+        "duration_ms": {
+          "type": "float"
+        },
+        "bytes_sent": {
+          "type": "long"
+        },
+        "client_ip": {
+          "type": "keyword"
+        },
+        "user_agent": {
+          "type": "keyword",
+          "ignore_above": 512
+        },
+        "referer": {
+          "type": "keyword",
+          "ignore_above": 512
+        },
+        "container_name": {
+          "type": "keyword"
+        },
+        "tag": {
+          "type": "keyword"
+        }
+      }
+    }
+  }
+}

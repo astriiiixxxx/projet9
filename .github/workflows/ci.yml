@@ -148,11 +148,11 @@ jobs:
           java-version: ${{ env.JAVA_VERSION }}
           cache: gradle
 
-      - name: Analyse back-end (SonarScanner for Gradle)
+      - name: Compiler le back + couverture JaCoCo + bibliothèques pour l'analyse Java
         working-directory: back
         run: |
           chmod +x gradlew
-          ./gradlew build sonar --no-daemon -Dsonar.qualitygate.wait=true
+          ./gradlew build sonarLibs --no-daemon
 
       - name: Récupérer la couverture front
         uses: actions/download-artifact@v7
@@ -160,10 +160,11 @@ jobs:
           name: frontend-coverage
           path: front/coverage
 
-      - name: Analyse front-end (SonarScanner CLI)
+      # Un seul projet SonarQube Cloud pour le monorepo : back (Java) + front (TypeScript)
+      # analysés ensemble, configuration dans sonar-project.properties à la racine
+      - name: Analyse SonarQube Cloud (back + front)
         uses: SonarSource/sonarqube-scan-action@v8
         with:
-          projectBaseDir: front
           args: -Dsonar.qualitygate.wait=true
 
   # ------------------------------------------------ CONTENEURS & DÉPLOIEMENT

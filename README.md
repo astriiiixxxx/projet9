@@ -6,8 +6,7 @@
 
 [![CI/CD](https://github.com/astriiiixxxx/projet9/actions/workflows/ci.yml/badge.svg)](https://github.com/astriiiixxxx/projet9/actions/workflows/ci.yml)
 [![Nightly](https://github.com/astriiiixxxx/projet9/actions/workflows/nightly.yml/badge.svg)](https://github.com/astriiiixxxx/projet9/actions/workflows/nightly.yml)
-[![Quality Gate back](https://sonarcloud.io/api/project_badges/measure?project=astriiiixxxx_projet9-back&metric=alert_status)](https://sonarcloud.io/summary/new_code?id=astriiiixxxx_projet9-back)
-[![Quality Gate front](https://sonarcloud.io/api/project_badges/measure?project=astriiiixxxx_projet9-front&metric=alert_status)](https://sonarcloud.io/summary/new_code?id=astriiiixxxx_projet9-front)
+[![Quality Gate](https://sonarcloud.io/api/project_badges/measure?project=astriiiixxxx_projet9&metric=alert_status)](https://sonarcloud.io/summary/new_code?id=astriiiixxxx_projet9)
 
 MicroCRM est un CRM simplifié (personnes ↔ organisations) composé d'une **API Spring Boot 3** et d'un **front-end Angular 17**.
 Ce dépôt contient l'application **et** sa chaîne d'intégration / déploiement continus : GitHub Actions, Docker Compose, SonarQube Cloud et GitHub Container Registry.
@@ -44,7 +43,7 @@ Documentation technique complète : [`docs/documentation-technique.pdf`](docs/do
 │   │   └── release.yml     # release GitHub sur tag vX.Y.Z (JAR + build Angular)
 │   └── dependabot.yml      # mises à jour hebdomadaires des dépendances
 ├── back/                   # API Spring Boot (Gradle) + Dockerfile
-├── front/                  # Angular (npm) + Dockerfile + nginx.conf + sonar-project.properties
+├── front/                  # Angular (npm) + Dockerfile + nginx.conf
 ├── docs/                   # documentation technique (PDF / DOCX)
 ├── elk/                    # pipeline Logstash, modèle d'index, dashboard Kibana
 ├── scripts/
@@ -54,7 +53,8 @@ Documentation technique complète : [`docs/documentation-technique.pdf`](docs/do
 │   └── pipeline_metrics.py # calcul DORA + KPI (GitHub Actions, SonarQube, ELK)
 ├── docker-compose.yml          # orchestration locale des deux services
 ├── docker-compose-elk.yml      # stack ELK locale (hors CI)
-└── docker-compose.logging.yml  # surcharge : envoi des logs vers Logstash (GELF)
+├── docker-compose.logging.yml  # surcharge : envoi des logs vers Logstash (GELF)
+└── sonar-project.properties    # analyse SonarQube Cloud (back + front, un seul projet)
 ```
 
 | Composant | Technologie | Build | Tests |
@@ -133,15 +133,15 @@ Principes appliqués : permissions `GITHUB_TOKEN` minimales (`contents: read` pa
 
 À faire **une seule fois** sur le dépôt GitHub.
 
-### 5.1 SonarQube Cloud (monorepo : 2 projets)
+### 5.1 SonarQube Cloud (un projet pour tout le monorepo)
 
-1. Se connecter sur https://sonarcloud.io avec GitHub et importer l'organisation `astriiiixxxx`.
-2. *Analyze new project* → choisir le dépôt `projet9` → **Setup a monorepo** → créer deux projets :
-   `astriiiixxxx_projet9-back` et `astriiiixxxx_projet9-front`.
-3. Dans chaque projet : *Administration → Analysis Method* → **désactiver Automatic Analysis** (l'analyse est faite par la CI).
-4. *My Account → Security* → générer un token.
+1. Se connecter sur https://sonarcloud.io avec GitHub, importer l'organisation `astriiiixxxx` puis le dépôt `projet9`
+   (projet créé : `astriiiixxxx_projet9`).
+2. Dans le projet : *Administration → Analysis Method* → **désactiver Automatic Analysis** (l'analyse est faite par la CI).
+3. *My Account → Security* → générer un token.
 
-Si les clés diffèrent, les adapter dans `back/build.gradle` (bloc `sonar`) et `front/sonar-project.properties`.
+Le back (Java) et le front (TypeScript) sont analysés ensemble par une seule exécution du scanner, configurée dans
+`sonar-project.properties` à la racine. Si la clé du projet ou de l'organisation diffère, l'adapter dans ce fichier.
 
 ### 5.2 Secrets GitHub
 
@@ -205,12 +205,12 @@ unzip microcrm-front-1.0.0.zip -d front && npx http-server front -p 4200   # fro
 | Commande | Objectif | Définie dans | Exécutée |
 |---|---|---|---|
 | `./gradlew build` | Compiler, tester, produire le JAR + rapport JaCoCo | `back/build.gradle` | CI (`backend`), release, local |
-| `./gradlew sonar` | Analyse SonarQube Cloud du back | `back/build.gradle` (plugin `org.sonarqube`) | CI (`sonar`) |
+| `./gradlew sonarLibs` | Copier les dépendances Java pour l'analyse Sonar | `back/build.gradle` | CI (`sonar`) |
 | `./gradlew bootJar` | Produire le JAR exécutable seul | Spring Boot plugin | `back/Dockerfile` |
 | `npm ci` | Installer les dépendances exactes du lockfile | `front/package-lock.json` | CI, release, `front/Dockerfile` |
 | `npm run test:ci` | Tous les tests front, headless, avec couverture lcov | `front/package.json` | CI (`frontend`), release |
 | `npm run build:prod` | Build Angular de production | `front/package.json` | CI, release, `front/Dockerfile` |
-| `sonarqube-scan-action` | Analyse SonarQube Cloud du front | `ci.yml` + `front/sonar-project.properties` | CI (`sonar`) |
+| `sonarqube-scan-action` | Analyse SonarQube Cloud (back + front) | `ci.yml` + `sonar-project.properties` | CI (`sonar`) |
 | `docker compose build` | Construire les 2 images | `docker-compose.yml` | CI (`docker`), release, local |
 | `docker compose up -d --wait` | Démarrer et attendre l'état *healthy* | `docker-compose.yml` | CI (smoke test), local |
 | `anchore/scan-action` | Scanner les CVE des images (Grype) | `ci.yml`, `nightly.yml` | CI, nightly |

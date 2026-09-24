@@ -9,7 +9,9 @@ WORKDIR /src
 COPY package.json package-lock.json ./
 RUN npm ci --no-audit --no-fund
 
-COPY . .
+# Copie explicite (pas de COPY . .) : seuls les fichiers nécessaires au build entrent dans l'image
+COPY angular.json tsconfig.json tsconfig.app.json ./
+COPY src ./src
 RUN npx ng build --configuration production
 
 # ---------- Étape 2 : serveur web statique non-root ----------
@@ -26,4 +28,4 @@ COPY --from=build /src/dist/microcrm/browser /usr/share/nginx/html
 EXPOSE 8080
 
 HEALTHCHECK --interval=15s --timeout=3s --start-period=5s --retries=3 \
-  CMD wget -qO- http://localhost:8080/ > /dev/null || exit 1
+  CMD wget -qO- http://127.0.0.1:8080/ > /dev/null || exit 1

@@ -1,0 +1,60 @@
+plugins {
+	id 'java'
+	id 'jacoco'
+	id 'org.springframework.boot' version '3.2.5'
+	id 'io.spring.dependency-management' version '1.1.4'
+	id 'com.adarshr.test-logger' version '4.0.0'
+	id 'org.sonarqube' version '7.5.0.8588'
+}
+
+group = 'com.openclassroom.devops.orion'
+// La version peut être injectée par la CI : ./gradlew build -PappVersion=1.2.3
+version = findProperty('appVersion') ?: '0.0.1-SNAPSHOT'
+
+// Bytecode Java 17 garanti (API + format), même compilé avec un JDK 21 (CI et image Docker)
+tasks.withType(JavaCompile).configureEach {
+	options.release = 17
+}
+
+repositories {
+	mavenCentral()
+}
+
+dependencies {
+	implementation 'org.springframework.boot:spring-boot-starter-data-jpa'
+	implementation 'org.springframework.boot:spring-boot-starter-data-rest'
+	implementation 'ro.polak:spring-boot-data-fixtures:0.2.0'
+	testImplementation 'org.springframework.boot:spring-boot-starter-test'
+	runtimeOnly 'org.hsqldb:hsqldb'
+	testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+// Un seul JAR exécutable (bootJar) : on désactive le JAR "plain" pour éviter toute ambiguïté
+jar {
+	enabled = false
+}
+
+test {
+	useJUnitPlatform()
+	finalizedBy jacocoTestReport
+}
+
+// Rapport de couverture XML consommé par SonarQube Cloud
+jacocoTestReport {
+	dependsOn test
+	reports {
+		xml.required = true
+		html.required = true
+	}
+}
+
+// Analyse SonarQube Cloud (projet "back" du monorepo). Le token est lu dans la variable SONAR_TOKEN.
+sonar {
+	properties {
+		property 'sonar.host.url', 'https://sonarcloud.io'
+		property 'sonar.organization', System.getenv('SONAR_ORGANIZATION') ?: 'astriiiixxxx'
+		property 'sonar.projectKey', System.getenv('SONAR_PROJECT_KEY_BACK') ?: 'astriiiixxxx_projet9-back'
+		property 'sonar.projectName', 'MicroCRM - back'
+		property 'sonar.coverage.jacoco.xmlReportPaths', "${layout.buildDirectory.get()}/reports/jacoco/test/jacocoTestReport.xml"
+	}
+}

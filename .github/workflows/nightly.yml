@@ -1,0 +1,50 @@
+# Exécution périodique (nightly) : rejoue toute la chaîne CI sur main
+# et scanne les images publiées pour détecter les nouvelles CVE
+# apparues depuis le dernier push (dépendances inchangées mais vulnérables).
+name: Nightly
+
+on:
+  schedule:
+    - cron: "0 2 * * *" # tous les jours à 02:00 UTC (04:00 heure de Paris l'été)
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  full-ci:
+    name: Chaîne CI complète
+    uses: ./.github/workflows/ci.yml
+    secrets: inherit
+    permissions:
+      contents: read
+      packages: write # hérité par le job docker (qui ne publie PAS en nightly)
+
+  scan-published-images:
+    name: Scan CVE des images publiées (latest)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: read
+    strategy:
+      fail-fast: false
+      matrix:
+        service: [back, front]
+    steps:
+      - name: Nom du propriétaire en minuscules
+        run: echo "OWNER=${GITHUB_REPOSITORY_OWNER,,}" >> "$GITHUB_ENV"
+
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Scan Grype (échec si CVE critique)
+        uses: anchore/scan-action@v7
+        with:
+          image: ghcr.io/${{ env.OWNER }}/microcrm-${{ matrix.service }}:latest
+          fail-build: true
+          severity-cutoff: critical
+          output-format: table

@@ -155,7 +155,7 @@ jobs:
           ./gradlew build sonarLibs --no-daemon
 
       - name: Récupérer la couverture front
-        uses: actions/download-artifact@v7
+        uses: actions/download-artifact@v8
         with:
           name: frontend-coverage
           path: front/coverage

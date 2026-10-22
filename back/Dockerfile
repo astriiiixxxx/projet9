@@ -4,7 +4,7 @@
 # Image officielle Eclipse Temurin (Adoptium) — JDK complet uniquement pour compiler.
 # Temurin 21 LTS : seule variante Alpine publiée pour amd64 ET arm64 (Mac Apple Silicon) ;
 # le bytecode reste en Java 17 (options.release = 17 dans build.gradle)
-FROM eclipse-temurin:21-jdk-alpine AS build
+FROM eclipse-temurin:24-jdk-alpine AS build
 WORKDIR /src
 
 # 1) Wrapper + descripteurs de build d'abord : ce layer (dépendances) reste en cache
@@ -22,7 +22,7 @@ RUN ./gradlew bootJar --no-daemon -PappVersion=${APP_VERSION} \
 
 # ---------- Étape 2 : image d'exécution minimale ----------
 # JRE seul (pas de compilateur) sur Alpine : surface d'attaque et taille réduites
-FROM eclipse-temurin:21-jre-alpine AS runtime
+FROM eclipse-temurin:24-jre-alpine AS runtime
 
 LABEL org.opencontainers.image.title="orion-microcrm-back" \
       org.opencontainers.image.description="API REST Spring Boot de MicroCRM" \

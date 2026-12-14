@@ -4,17 +4,18 @@
 #
 # L'envoi se fait en UDP : si ELK est arrêté, les logs sont perdus mais l'application fonctionne
 # normalement (aucun couplage). "docker compose logs" reste utilisable (cache local de Docker).
+# Adresse 127.0.0.1 et non "localhost" : dans la VM de Docker Desktop, localhost se résout en IPv6 (::1) et les paquets GELF sont perdus.
 
 services:
   back:
     logging:
       driver: gelf
       options:
-        gelf-address: "udp://localhost:12201"
+        gelf-address: "udp://127.0.0.1:12201"
         tag: microcrm-back
   front:
     logging:
       driver: gelf
       options:
-        gelf-address: "udp://localhost:12201"
+        gelf-address: "udp://127.0.0.1:12201"
         tag: microcrm-front

@@ -1,0 +1,218 @@
+=== 1. Build et démarrage de l'application (Mon Dec 14 19:51:23 CET 2026) ===
+#1 [internal] load local bake definitions
+#1 reading from stdin 1.14kB done
+#1 DONE 0.0s
+
+#2 [front internal] load build definition from Dockerfile
+#2 transferring dockerfile: 1.29kB done
+#2 DONE 0.0s
+
+#3 [back internal] load build definition from Dockerfile
+#3 transferring dockerfile: 1.88kB done
+#3 DONE 0.0s
+
+#4 [back] resolve image config for docker-image://docker.io/docker/dockerfile:1
+#4 DONE 1.0s
+
+#5 [back] docker-image://docker.io/docker/dockerfile:1@sha256:572cebbc2b15e6f84c077742952674889cb63cd5e9b80abdffcbe587b6f19183
+#5 resolve docker.io/docker/dockerfile:1@sha256:572cebbc2b15e6f84c077742952674889cb63cd5e9b80abdffcbe587b6f19183 done
+#5 CACHED
+
+#6 [back internal] load metadata for docker.io/library/eclipse-temurin:21-jdk-alpine
+#6 ...
+
+#7 [back internal] load metadata for docker.io/library/eclipse-temurin:21-jre-alpine
+#7 DONE 0.6s
+
+#8 [front internal] load metadata for docker.io/library/node:22-alpine
+#8 DONE 0.6s
+
+#6 [back internal] load metadata for docker.io/library/eclipse-temurin:21-jdk-alpine
+#6 DONE 0.6s
+
+#9 [front internal] load metadata for docker.io/nginxinc/nginx-unprivileged:stable-alpine
+#9 DONE 0.6s
+
+#10 [back internal] load .dockerignore
+#10 transferring context: 86B done
+#10 DONE 0.0s
+
+#11 [front internal] load .dockerignore
+#11 transferring context: 95B done
+#11 DONE 0.0s
+
+#12 [back build 1/7] FROM docker.io/library/eclipse-temurin:21-jdk-alpine@sha256:c07bb82e004a166b5d3d63b84ad70e2e822f228505e2e0c0b8dfdc2890d22f13
+#12 resolve docker.io/library/eclipse-temurin:21-jdk-alpine@sha256:c07bb82e004a166b5d3d63b84ad70e2e822f228505e2e0c0b8dfdc2890d22f13 0.0s done
+#12 DONE 0.0s
+
+#13 [back runtime 1/4] FROM docker.io/library/eclipse-temurin:21-jre-alpine@sha256:5d7689f47d670aca766b9503a70bccc2d73b4eb9221ae8f714ae958313c4ce70
+#13 resolve docker.io/library/eclipse-temurin:21-jre-alpine@sha256:5d7689f47d670aca766b9503a70bccc2d73b4eb9221ae8f714ae958313c4ce70 0.0s done
+#13 DONE 0.0s
+
+#14 [front build 1/7] FROM docker.io/library/node:22-alpine@sha256:2dcba0c1231f6aeb65339ab6c76a46f4c1e5f697de5a48243abdcbf50edbc498
+#14 resolve docker.io/library/node:22-alpine@sha256:2dcba0c1231f6aeb65339ab6c76a46f4c1e5f697de5a48243abdcbf50edbc498 0.0s done
+#14 DONE 0.0s
+
+#15 [front runtime 1/3] FROM docker.io/nginxinc/nginx-unprivileged:stable-alpine@sha256:f5116ed4606f3eb015dd4a8e28cb9b351476dc0ad4bc6e9f93b19cec130cdf03
+#15 resolve docker.io/nginxinc/nginx-unprivileged:stable-alpine@sha256:f5116ed4606f3eb015dd4a8e28cb9b351476dc0ad4bc6e9f93b19cec130cdf03 0.0s done
+#15 DONE 0.0s
+
+#16 [back internal] load build context
+#16 transferring context: 2.52kB done
+#16 DONE 0.0s
+
+#17 [front internal] load build context
+#17 transferring context: 2.14kB done
+#17 DONE 0.0s
+
+#18 [back build 2/7] WORKDIR /src
+#18 CACHED
+
+#19 [back build 7/7] RUN ./gradlew bootJar --no-daemon -PappVersion=0.0.1-SNAPSHOT     && cp build/libs/*.jar /src/app.jar
+#19 CACHED
+
+#20 [back runtime 2/4] RUN addgroup -S app && adduser -S app -G app
+#20 CACHED
+
+#21 [back build 5/7] RUN chmod +x gradlew && ./gradlew dependencies --no-daemon -q > /dev/null
+#21 CACHED
+
+#22 [back build 4/7] COPY gradle ./gradle
+#22 CACHED
+
+#23 [back build 6/7] COPY src ./src
+#23 CACHED
+
+#24 [back runtime 3/4] WORKDIR /app
+#24 CACHED
+
+#25 [back build 3/7] COPY gradlew settings.gradle build.gradle ./
+#25 CACHED
+
+#26 [back runtime 4/4] COPY --from=build --chown=app:app /src/app.jar /app/app.jar
+#26 CACHED
+
+#27 [front build 3/7] COPY package.json package-lock.json ./
+#27 CACHED
+
+#28 [front build 5/7] COPY angular.json tsconfig.json tsconfig.app.json ./
+#28 CACHED
+
+#29 [front build 6/7] COPY src ./src
+#29 CACHED
+
+#30 [front runtime 2/3] COPY nginx.conf /etc/nginx/conf.d/default.conf
+#30 CACHED
+
+#31 [front build 4/7] RUN npm ci --no-audit --no-fund
+#31 CACHED
+
+#32 [front build 2/7] WORKDIR /src
+#32 CACHED
+
+#33 [front build 7/7] RUN npx ng build --configuration production
+#33 CACHED
+
+#34 [front runtime 3/3] COPY --from=build /src/dist/microcrm/browser /usr/share/nginx/html
+#34 CACHED
+
+#35 [back] exporting to image
+#35 exporting layers done
+#35 exporting manifest sha256:1059d12f938f0d54e15c478bb33f9aa30ea73a1aa36c3960abc37a93a4c20c44 done
+#35 exporting config sha256:ca530f98774022613b892836590cd45c8ae525a9aafff2bc90e99dc99a1ab79d done
+#35 exporting attestation manifest sha256:dba39471b26a14bece06956dbd35715d7323e60fd4e0ed99224fd8622159377e done
+#35 exporting manifest list sha256:b582f9c67b9c318073ca84193ddb64c0018da1abab84727b00f7ed54993b2a62
+#35 exporting manifest list sha256:b582f9c67b9c318073ca84193ddb64c0018da1abab84727b00f7ed54993b2a62 done
+#35 naming to ghcr.io/astriiiixxxx/microcrm-back:local done
+#35 unpacking to ghcr.io/astriiiixxxx/microcrm-back:local done
+#35 DONE 0.0s
+
+#36 [front] exporting to image
+#36 exporting layers done
+#36 exporting manifest sha256:cc8c81bdac1ef7a5bd82117f4d61f498d9a0c65c1b85f81a328ad81f4abfc7b1 done
+#36 exporting config sha256:4b428c02d806831832ec5c4783ca02474a0ef9081f1dd1955fcce01dd06b4641 done
+#36 exporting attestation manifest sha256:422d505d8e204cefc4863b2fa2907f5609fbd5fe336742a5cc5f6170beb99f6e done
+#36 exporting manifest list sha256:aec978a743993664a52ff05621e7427c61dadb9ff1b76d7d1971d79b61061861 done
+#36 naming to ghcr.io/astriiiixxxx/microcrm-front:local done
+#36 unpacking to ghcr.io/astriiiixxxx/microcrm-front:local done
+#36 DONE 0.0s
+
+#37 [back] resolving provenance for metadata file
+#37 DONE 0.0s
+
+#38 [front] resolving provenance for metadata file
+#38 DONE 0.0s
+ ghcr.io/astriiiixxxx/microcrm-front:local  Built
+ ghcr.io/astriiiixxxx/microcrm-back:local  Built
+--- Taille des images
+ghcr.io/astriiiixxxx/microcrm-back:local  387MB
+ghcr.io/astriiiixxxx/microcrm-front:local  90.8MB
+=== 2. Stack ELK + application avec envoi des logs ===
+ Container microcrm-es  Running
+ Container microcrm-logstash  Running
+ Container microcrm-kibana  Running
+ Container microcrm-es  Waiting
+ Container microcrm-es  Waiting
+ Container microcrm-es  Waiting
+ Container microcrm-es  Healthy
+ Container microcrm-es  Healthy
+ Container microcrm-es  Healthy
+ Container microcrm-elk-setup  Starting
+ Container microcrm-elk-setup  Started
+Attente d'Elasticsearch et de Kibana (2-3 min au premier lancement)...
+Attente de Logstash (pipeline prêt)...
+ Container microcrm-back  Recreate
+ Container microcrm-back  Recreated
+ Container microcrm-front  Recreate
+ Container microcrm-front  Recreated
+ Container microcrm-back  Starting
+ Container microcrm-back  Started
+ Container microcrm-back  Waiting
+ Container microcrm-back  Healthy
+ Container microcrm-front  Starting
+ Container microcrm-front  Started
+ Container microcrm-front  Waiting
+ Container microcrm-back  Waiting
+ Container microcrm-back  Healthy
+ Container microcrm-front  Healthy
+--- Driver de logs : back=gelf front=gelf
+NAME             IMAGE                                       COMMAND                  SERVICE   CREATED          STATUS                    PORTS
+microcrm-back    ghcr.io/astriiiixxxx/microcrm-back:local    "sh -c 'exec java $J…"   back      12 seconds ago   Up 11 seconds (healthy)   0.0.0.0:8080->8080/tcp, [::]:8080->8080/tcp
+microcrm-front   ghcr.io/astriiiixxxx/microcrm-front:local   "/docker-entrypoint.…"   front     12 seconds ago   Up 5 seconds (healthy)    0.0.0.0:4200->8080/tcp, [::]:4200->8080/tcp
+--- Vérifications
+API /persons : 200
+Front / : 200
+=== 3. Génération de trafic (succès, 404, requêtes invalides) ===
+   1   50 201 POST http://localhost:8080/persons
+   1   50 200 GET http://localhost:8080/persons/1/organizations
+   1   50 200 GET http://localhost:8080/persons/1
+   1   50 200 GET http://localhost:8080/persons
+   1   50 200 GET http://localhost:8080/organizations
+   1   50 200 GET http://localhost:4200/
+   1   16 404 GET http://localhost:8080/persons/99999
+   1   16 404 GET http://localhost:4200/assets/inexistant.png
+   1   16 400 POST http://localhost:8080/persons
+health status index                    uuid                   pri rep docs.count docs.deleted store.size pri.store.size dataset.size
+green  open   microcrm-logs-2026.12.14 TtUJjEFJQNOqkl1CNdRGqw   1   0        322            0    556.1kb        556.1kb      556.1kb
+=== 4. Logs dans Elasticsearch ===
+--- répartition par service
+Traceback (most recent call last):
+  File "<string>", line 1, in <module>
+KeyError: 'hits'
+--- répartition par level
+Traceback (most recent call last):
+  File "<string>", line 1, in <module>
+KeyError: 'hits'
+--- répartition par http_status
+Traceback (most recent call last):
+  File "<string>", line 1, in <module>
+KeyError: 'hits'
+--- temps de réponse (duration_ms) par service
+   microcrm-back : moyenne = 4.823321554770318 ms, p95 = 13.0 ms
+   microcrm-front : moyenne = 0.0 ms, p95 = 0.0 ms
+=== 5. Métriques DORA / KPI / SonarQube (GitHub Actions + SonarQube Cloud) ===
+gh absent ou non connecté : étape ignorée (déjà récupérée par ailleurs)
+
+Terminé. Résultats : docs/mesures-20261214.txt et docs/metrics-report.md
+Kibana : http://localhost:5601 -> Dashboards -> 'MicroCRM - Supervision' (capture d'écran à faire).
+Arrêt : docker compose down && docker compose -f docker-compose-elk.yml down
